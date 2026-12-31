@@ -1,7 +1,6 @@
 package model
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -76,40 +75,85 @@ func TestGetSubject(t *testing.T) {
 		want string
 	}{
 		"simple": {
-			args{
+			args: args{
 				subject: "All is fine",
 				payload: map[string]any{
 					"Name": noop,
 				},
 			},
-			"All is fine",
+			want: "All is fine",
 		},
 		"invalid template": {
-			args{
+			args: args{
 				subject: "All is fine {{-. toto}",
 				payload: map[string]any{
 					"Name": noop,
 				},
 			},
-			"All is fine {{-. toto}",
+			want: "All is fine {{-. toto}",
 		},
 		"invalid exec": {
-			args{
+			args: args{
 				subject: "All is fine Mr {{ .Name.Test }}",
 				payload: map[string]any{
 					"Name": noop,
 				},
 			},
-			"All is fine Mr {{ .Name.Test }}",
+			want: "All is fine Mr {{ .Name.Test }}",
 		},
 		"valid exec": {
-			args{
+			args: args{
 				subject: "All is fine Mr {{ .Name }}",
 				payload: map[string]any{
 					"Name": "Test",
 				},
 			},
-			"All is fine Mr Test",
+			want: "All is fine Mr Test",
+		},
+		"ampersand not escaped": {
+			args: args{
+				subject: "Order from {{ .Name }}",
+				payload: map[string]any{
+					"Name": "AT&T",
+				},
+			},
+			want: "Order from AT&T",
+		},
+		"apostrophe not escaped": {
+			args: args{
+				subject: "Hello {{ .Name }}",
+				payload: map[string]any{
+					"Name": "O'Reilly",
+				},
+			},
+			want: "Hello O'Reilly",
+		},
+		"angle brackets not escaped": {
+			args: args{
+				subject: "Hello {{ .Name }}",
+				payload: map[string]any{
+					"Name": "<Bob>",
+				},
+			},
+			want: "Hello <Bob>",
+		},
+		"double quote not escaped": {
+			args: args{
+				subject: "Hello {{ .Name }}",
+				payload: map[string]any{
+					"Name": `"Bob"`,
+				},
+			},
+			want: `Hello "Bob"`,
+		},
+		"literal not escaped": {
+			args: args{
+				subject: "Q&A for {{ .Name }}",
+				payload: map[string]any{
+					"Name": "Bob",
+				},
+			},
+			want: "Q&A for Bob",
 		},
 	}
 
@@ -117,7 +161,7 @@ func TestGetSubject(t *testing.T) {
 		t.Run(intention, func(t *testing.T) {
 			t.Parallel()
 
-			if got := getSubject(context.Background(), testCase.args.subject, testCase.args.payload); got != testCase.want {
+			if got := getSubject(t.Context(), testCase.args.subject, testCase.args.payload); got != testCase.want {
 				t.Errorf("getSubject() = `%s`, want `%s`", got, testCase.want)
 			}
 		})
