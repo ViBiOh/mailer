@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mime"
+	netmail "net/mail"
 	"net/smtp"
 	"strings"
 	"sync"
@@ -81,13 +83,9 @@ func (s Service) Send(ctx context.Context, mail model.Mail) error {
 
 	body := bufferPool.Get().(*bytes.Buffer)
 	defer bufferPool.Put(body)
-	body.Reset()
 
-	fmt.Fprintf(body, "From: %s <%s>\r\n", mail.Sender, mail.From)
-	fmt.Fprintf(body, "To: %s\r\n", strings.Join(mail.To, ","))
-	fmt.Fprintf(body, "Subject: %s\r\n", mail.Subject)
-	body.WriteString("Content-Type: text/html; charset=\"utf-8\"\r\n")
-	body.WriteString("\r\n")
+	body.Reset()
+	writeHeaders(body, mail)
 
 	if _, err = io.Copy(body, mail.Content); err != nil {
 		return fmt.Errorf("read mail content: %w", err)
@@ -96,14 +94,15 @@ func (s Service) Send(ctx context.Context, mail model.Mail) error {
 	body.WriteString("\r\n")
 
 	err = SendMail(s.address, s.host, s.auth, mail.From, mail.To, body.Bytes())
-
 	if err != nil {
 		mailer_metric.Increase(ctx, "smtp", "error")
-	} else {
-		mailer_metric.Increase(ctx, "smtp", "success")
+
+		return fmt.Errorf("send mail: %w", err)
 	}
 
-	return err
+	mailer_metric.Increase(ctx, "smtp", "success")
+
+	return nil
 }
 
 func SendMail(addr, host string, auth smtp.Auth, from string, to []string, body []byte) (err error) {
@@ -116,7 +115,7 @@ func SendMail(addr, host string, auth smtp.Auth, from string, to []string, body 
 
 	smtpClient, err := smtp.NewClient(smtpConn, host)
 	if err != nil {
-		return fmt.Errorf("client: %w", err)
+		return errors.Join(fmt.Errorf("client: %w", err), smtpConn.Close())
 	}
 
 	defer func() {
@@ -157,4 +156,11 @@ func SendMail(addr, host string, auth smtp.Auth, from string, to []string, body 
 	}
 
 	return smtpClient.Quit()
+}
+
+func writeHeaders(body *bytes.Buffer, mail model.Mail) {
+	fmt.Fprintf(body, "From: %s\r\n", &netmail.Address{Name: mail.Sender, Address: mail.From})
+	fmt.Fprintf(body, "To: %s\r\n", strings.Join(mail.To, ","))
+	fmt.Fprintf(body, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", mail.Subject))
+	body.WriteString("Content-Type: text/html; charset=\"utf-8\"\r\n\r\n")
 }
