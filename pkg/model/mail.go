@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"log/slog"
 	"strings"
+	"text/template"
 )
 
 // MailRequest describes an email to be sent
@@ -102,6 +102,7 @@ func getSubject(ctx context.Context, subject string, payload any) string {
 	tpl, err := template.New("subject").Parse(subject)
 	if err != nil {
 		slog.LogAttrs(ctx, slog.LevelWarn, "cannot parse template subject", slog.String("subject", subject), slog.Any("error", err))
+
 		return subject
 	}
 
@@ -109,6 +110,7 @@ func getSubject(ctx context.Context, subject string, payload any) string {
 
 	if err := tpl.Execute(&subjectOutput, payload); err != nil {
 		slog.LogAttrs(ctx, slog.LevelWarn, "cannot execute template subject", slog.String("subject", subject), slog.Any("error", err))
+
 		return subject
 	}
 
